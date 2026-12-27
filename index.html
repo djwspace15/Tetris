@@ -1,0 +1,1595 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Тетрис — Воздушный Глассморфизм</title>
+    <!-- Подключение шрифта Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS для адаптивной сетки и утилит -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Aptos', 'system-ui', '-apple-system', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Базовые стили и сброс */
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            font-family: 'Inter', 'Aptos', system-ui, sans-serif;
+            color: #334155;
+            overflow-x: hidden;
+            background: linear-gradient(135deg, #f3e8ff 0%, #e0f2fe 50%, #fef3c7 100%);
+            background-attachment: fixed;
+        }
+
+        /* Полноэкранный анимированный фон */
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* Эффект светлого матового стекла (глассморфизм + мягкий неоморфизм) */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.58);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1.5px solid rgba(255, 255, 255, 0.85);
+            border-radius: 26px;
+            box-shadow: 
+                0 12px 32px rgba(148, 163, 184, 0.18),
+                inset 0 2px 6px rgba(255, 255, 255, 0.9);
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .glass-panel-inset {
+            background: rgba(241, 245, 249, 0.55);
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            box-shadow: 
+                inset 0 4px 12px rgba(148, 163, 184, 0.15),
+                inset 0 -2px 6px rgba(255, 255, 255, 0.8);
+        }
+
+        /* Неоморфные кнопки верхнего меню */
+        .ui-btn {
+            background: linear-gradient(145deg, rgba(255,255,255,0.9), rgba(241,245,249,0.75));
+            border: 1px solid rgba(255, 255, 255, 0.95);
+            border-radius: 18px;
+            color: #475569;
+            font-weight: 600;
+            box-shadow: 
+                0 6px 14px rgba(148, 163, 184, 0.18),
+                inset 0 1px 2px rgba(255, 255, 255, 1);
+            transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+        }
+
+        .ui-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 
+                0 10px 20px rgba(148, 163, 184, 0.25),
+                inset 0 1px 2px rgba(255, 255, 255, 1);
+            color: #1e293b;
+        }
+
+        .ui-btn:active {
+            transform: translateY(1px) scale(0.96);
+            box-shadow: 
+                inset 0 3px 8px rgba(148, 163, 184, 0.25);
+        }
+
+        /* Крупные игровые кнопки управления под полем */
+        .ctrl-btn {
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(241, 245, 249, 0.78));
+            border: 1.5px solid rgba(255, 255, 255, 0.95);
+            border-radius: 22px;
+            color: #475569;
+            box-shadow: 
+                0 8px 18px rgba(148, 163, 184, 0.22),
+                inset 0 2px 4px rgba(255, 255, 255, 1);
+            transition: all 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation;
+        }
+
+        .ctrl-btn:hover {
+            background: linear-gradient(145deg, #ffffff, rgba(248, 250, 252, 0.9));
+            color: #0f172a;
+        }
+
+        .ctrl-btn:active, .ctrl-btn.is-pressed {
+            transform: scale(0.92) translateY(2px);
+            background: rgba(226, 232, 240, 0.75);
+            box-shadow: 
+                inset 0 4px 10px rgba(148, 163, 184, 0.35),
+                0 2px 6px rgba(148, 163, 184, 0.1);
+            color: #6366f1;
+        }
+
+        .ctrl-btn-accent {
+            background: linear-gradient(145deg, #e0e7ff, #c7d2fe);
+            color: #4338ca;
+            border-color: rgba(255, 255, 255, 0.9);
+        }
+
+        .ctrl-btn-accent:hover {
+            background: linear-gradient(145deg, #e0e7ff, #bae6fd);
+            color: #3730a3;
+        }
+
+        .ctrl-btn-accent:active, .ctrl-btn-accent.is-pressed {
+            background: linear-gradient(145deg, #c7d2fe, #a5b4fc);
+            color: #312e81;
+        }
+
+        /* Кнопка старта / перезапуска в оверлее */
+        .primary-btn {
+            background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+            color: #ffffff;
+            border: none;
+            border-radius: 20px;
+            font-weight: 700;
+            box-shadow: 
+                0 10px 24px rgba(99, 102, 241, 0.35),
+                inset 0 2px 4px rgba(255, 255, 255, 0.4);
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            cursor: pointer;
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 
+                0 14px 28px rgba(99, 102, 241, 0.45),
+                inset 0 2px 4px rgba(255, 255, 255, 0.5);
+        }
+
+        .primary-btn:active {
+            transform: translateY(1px) scale(0.97);
+        }
+
+        /* Анимация всплывающего счета */
+        @keyframes scorePop {
+            0% { opacity: 0; transform: translateY(10px) scale(0.8); }
+            25% { opacity: 1; transform: translateY(-8px) scale(1.1); }
+            80% { opacity: 1; transform: translateY(-28px) scale(1); }
+            100% { opacity: 0; transform: translateY(-42px) scale(0.9); }
+        }
+
+        .score-float {
+            position: absolute;
+            pointer-events: none;
+            font-weight: 800;
+            font-size: 1.25rem;
+            color: #4f46e5;
+            text-shadow: 0 2px 8px rgba(255, 255, 255, 0.95);
+            animation: scorePop 0.95s ease-out forwards;
+            z-index: 30;
+            white-space: nowrap;
+        }
+
+        /* Легкая пульсация значения при обновлении */
+        @keyframes bump {
+            0% { transform: scale(1); }
+            40% { transform: scale(1.18); color: #6366f1; }
+            100% { transform: scale(1); }
+        }
+
+        .stat-bump {
+            animation: bump 0.3s ease-out;
+        }
+
+        /* Клавиши-подсказки */
+        .kbd-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 24px;
+            height: 22px;
+            padding: 0 6px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: #475569;
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px solid rgba(203, 213, 225, 0.8);
+            border-radius: 7px;
+            box-shadow: 0 2px 0 rgba(148, 163, 184, 0.25);
+        }
+
+        /* Оверлей игрового поля */
+        #game-overlay {
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            background: rgba(255, 255, 255, 0.55);
+            border-radius: 20px;
+            transition: opacity 0.25s ease, visibility 0.25s ease;
+        }
+
+        #game-overlay.hidden-overlay {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center p-3 sm:p-5 md:p-6">
+
+    <!-- Полноэкранный анимированный фон -->
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- Основной контейнер приложения -->
+    <div class="relative z-10 w-full max-w-5xl flex flex-col gap-3 sm:gap-4">
+
+        <!-- Верхняя компактная панель / заголовок -->
+        <header class="glass-card px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-400 via-purple-400 to-sky-400 flex items-center justify-center shadow-md shadow-indigo-200/60">
+                    <!-- Иконка тетромино -->
+                    <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
+                        <rect x="3" y="13" width="6" height="6" rx="1.5"/>
+                        <rect x="9" y="13" width="6" height="6" rx="1.5"/>
+                        <rect x="15" y="13" width="6" height="6" rx="1.5"/>
+                        <rect x="9" y="7" width="6" height="6" rx="1.5"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-800 leading-tight">Тетрис</h1>
+                    <p class="text-[11px] sm:text-xs font-medium text-slate-500 hidden sm:block">Воздушная классика</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-2.5">
+                <!-- Переключатель звука -->
+                <button id="btn-sound" class="ui-btn px-3 py-2 text-xs sm:text-sm" title="Звук (Вкл/Выкл)">
+                    <svg id="icon-sound-on" class="w-4 h-4 sm:w-5 sm:h-5 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                    <svg id="icon-sound-off" class="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <line x1="23" y1="9" x2="17" y2="15"></line>
+                        <line x1="17" y1="9" x2="23" y2="15"></line>
+                    </svg>
+                    <span class="hidden sm:inline" id="sound-label">Звук</span>
+                </button>
+
+                <!-- Кнопка Пауза / Продолжить -->
+                <button id="btn-pause" class="ui-btn px-3 py-2 text-xs sm:text-sm" title="Пауза (P)">
+                    <svg id="icon-pause" class="w-4 h-4 sm:w-5 sm:h-5 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                        <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+                    </svg>
+                    <svg id="icon-play" class="w-4 h-4 sm:w-5 sm:h-5 text-indigo-500 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                    </svg>
+                    <span class="hidden sm:inline" id="pause-label">Пауза</span>
+                </button>
+
+                <!-- Кнопка Рестарт -->
+                <button id="btn-restart" class="ui-btn px-3 py-2 text-xs sm:text-sm" title="Начать заново (R)">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                        <path d="M3 3v5h5"></path>
+                    </svg>
+                    <span class="hidden sm:inline">Рестарт</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Центральная игровая зона: 3 колонки на ПК, адаптивная на мобильных -->
+        <main class="grid grid-cols-1 md:grid-cols-[210px_1fr_210px] lg:grid-cols-[235px_1fr_235px] gap-3 sm:gap-4 items-start">
+
+            <!-- ЛЕВАЯ КОЛОНКА: Статистика и Удержание (Hold) -->
+            <aside class="order-2 md:order-1 grid grid-cols-2 md:grid-cols-1 gap-3 sm:gap-4">
+                <!-- Карточка со статистикой -->
+                <section class="glass-card p-4 flex flex-col gap-2.5 sm:gap-3">
+                    <h2 class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Статистика</h2>
+                    
+                    <div class="grid grid-cols-2 md:grid-cols-1 gap-2 sm:gap-2.5">
+                        <div class="glass-panel-inset px-3 py-2 flex flex-col">
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Счёт</span>
+                            <span id="stat-score" class="text-lg sm:text-2xl font-extrabold text-slate-800 leading-tight">0</span>
+                        </div>
+
+                        <div class="glass-panel-inset px-3 py-2 flex flex-col">
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-500/90">Рекорд</span>
+                            <span id="stat-best" class="text-lg sm:text-xl font-bold text-slate-700 leading-tight">0</span>
+                        </div>
+
+                        <div class="glass-panel-inset px-3 py-2 flex items-center justify-between md:flex-col md:items-start">
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Уровень</span>
+                            <span id="stat-level" class="text-base sm:text-xl font-bold text-indigo-600 leading-tight">1</span>
+                        </div>
+
+                        <div class="glass-panel-inset px-3 py-2 flex items-center justify-between md:flex-col md:items-start">
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Линии</span>
+                            <span id="stat-lines" class="text-base sm:text-xl font-bold text-emerald-600 leading-tight">0</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Карточка «Удержание» (Hold) -->
+                <section class="glass-card p-4 flex flex-col items-center justify-between gap-2">
+                    <div class="w-full flex items-center justify-between">
+                        <h2 class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Удержание</h2>
+                        <span class="kbd-badge text-[10px]">C</span>
+                    </div>
+                    <div class="glass-panel-inset w-full h-24 sm:h-28 flex items-center justify-center p-2">
+                        <canvas id="hold-canvas" width="120" height="84" class="max-w-full max-h-full"></canvas>
+                    </div>
+                    <p class="text-[11px] text-slate-400 text-center leading-snug hidden sm:block">Отложите фигуру на потом</p>
+                </section>
+            </aside>
+
+            <!-- ЦЕНТРАЛЬНАЯ КОЛОНКА: Игровое поле 10x20 -->
+            <section class="order-1 md:order-2 flex flex-col items-center w-full">
+                <div class="glass-card p-3 sm:p-4 flex flex-col items-center justify-center relative w-full max-w-[340px] sm:max-w-[360px]">
+                    <div id="board-container" class="relative w-full aspect-[1/2] glass-panel-inset p-1.5 overflow-hidden">
+                        <canvas id="game-canvas" class="w-full h-full block rounded-[14px]"></canvas>
+
+                        <!-- Оверлей: Старт / Пауза / Конец игры -->
+                        <div id="game-overlay" class="absolute inset-1.5 flex flex-col items-center justify-center text-center p-5 gap-4 z-20">
+                            <div class="w-16 h-16 rounded-3xl bg-white/80 shadow-lg flex items-center justify-center mb-1">
+                                <svg id="overlay-icon-play" class="w-8 h-8 text-indigo-500 ml-1" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M8 5v14l11-7z"/>
+                                </svg>
+                                <svg id="overlay-icon-pause" class="w-8 h-8 text-indigo-500 hidden" viewBox="0 0 24 24" fill="currentColor">
+                                    <rect x="6" y="4" width="4" height="16" rx="1.5"/>
+                                    <rect x="14" y="4" width="4" height="16" rx="1.5"/>
+                                </svg>
+                                <svg id="overlay-icon-over" class="w-8 h-8 text-rose-500 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                                    <circle cx="12" cy="12" r="9"/>
+                                    <path d="M9 9l6 6M15 9l-6 6"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 id="overlay-title" class="text-2xl font-extrabold text-slate-800">Готовы?</h3>
+                                <p id="overlay-subtitle" class="text-sm text-slate-500 mt-1">Собирайте линии, набирайте очки и наслаждайтесь процессом</p>
+                            </div>
+                            <button id="btn-overlay-action" class="primary-btn px-8 py-3 text-base">
+                                Начать игру
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ПРАВАЯ КОЛОНКА: Далее (Next) и подсказки -->
+            <aside class="order-3 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-3 sm:gap-4">
+                <!-- Карточка «Далее» (Next) -->
+                <section class="glass-card p-4 flex flex-col items-center gap-2.5">
+                    <div class="w-full flex items-center justify-between">
+                        <h2 class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Далее</h2>
+                        <span class="text-[10px] font-semibold text-indigo-500 bg-indigo-50/80 px-2 py-0.5 rounded-full">3 фигуры</span>
+                    </div>
+                    <div class="glass-panel-inset w-full flex flex-row md:flex-col items-center justify-around py-2.5 px-2 gap-2">
+                        <canvas id="next-canvas-0" width="110" height="68" class="max-w-full"></canvas>
+                        <div class="w-px h-10 md:w-20 md:h-px bg-slate-300/50"></div>
+                        <canvas id="next-canvas-1" width="90" height="54" class="max-w-full opacity-85"></canvas>
+                        <div class="w-px h-10 md:w-20 md:h-px bg-slate-300/50"></div>
+                        <canvas id="next-canvas-2" width="90" height="54" class="max-w-full opacity-70"></canvas>
+                    </div>
+                </section>
+
+                <!-- Компактная карточка с подсказками по клавишам -->
+                <section class="glass-card p-4 flex flex-col gap-2.5 hidden sm:flex">
+                    <h2 class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Управление</h2>
+                    <ul class="flex flex-col gap-2 text-xs text-slate-600 font-medium">
+                        <li class="flex items-center justify-between">
+                            <span>Движение</span>
+                            <span class="flex gap-1"><span class="kbd-badge">←</span><span class="kbd-badge">→</span></span>
+                        </li>
+                        <li class="flex items-center justify-between">
+                            <span>Поворот</span>
+                            <span class="flex gap-1"><span class="kbd-badge">↑</span><span class="kbd-badge">W</span></span>
+                        </li>
+                        <li class="flex items-center justify-between">
+                            <span>Мягкий сброс</span>
+                            <span class="kbd-badge">↓</span>
+                        </li>
+                        <li class="flex items-center justify-between">
+                            <span>Мгновенно</span>
+                            <span class="kbd-badge">Пробел</span>
+                        </li>
+                        <li class="flex items-center justify-between">
+                            <span>Удержание</span>
+                            <span class="flex gap-1"><span class="kbd-badge">C</span><span class="kbd-badge">Shift</span></span>
+                        </li>
+                        <li class="flex items-center justify-between">
+                            <span>Пауза / Рестарт</span>
+                            <span class="flex gap-1"><span class="kbd-badge">P</span><span class="kbd-badge">R</span></span>
+                        </li>
+                    </ul>
+                </section>
+            </aside>
+        </main>
+
+        <!-- Эргономичная разделенная панель управления под игровым полем -->
+        <nav class="glass-card px-3 sm:px-5 py-3 sm:py-3.5 w-full max-w-3xl mx-auto">
+            <div class="grid grid-cols-3 gap-2 sm:gap-4 items-center">
+                
+                <!-- Слева: Влево (←) и Вправо (→) -->
+                <div class="flex items-center justify-start gap-2 sm:gap-3">
+                    <button id="ctrl-left" class="ctrl-btn w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-14" aria-label="Влево">
+                        <svg class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M15 18l-6-6 6-6"/>
+                        </svg>
+                        <span class="text-[9px] font-bold uppercase tracking-wider opacity-70 hidden sm:block">Влево</span>
+                    </button>
+                    <button id="ctrl-right" class="ctrl-btn w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-14" aria-label="Вправо">
+                        <svg class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9 18l6-6-6-6"/>
+                        </svg>
+                        <span class="text-[9px] font-bold uppercase tracking-wider opacity-70 hidden sm:block">Вправо</span>
+                    </button>
+                </div>
+
+                <!-- По центру: Поворот (↻) и Удержать (Hold) -->
+                <div class="flex items-center justify-center gap-2 sm:gap-3">
+                    <button id="ctrl-rotate" class="ctrl-btn ctrl-btn-accent w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-14" aria-label="Поворот">
+                        <svg class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
+                            <path d="M21 3v5h-5"/>
+                        </svg>
+                        <span class="text-[9px] font-bold uppercase tracking-wider opacity-80 hidden sm:block">Поворот</span>
+                    </button>
+                    <button id="ctrl-hold" class="ctrl-btn w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-14" aria-label="Удержать">
+                        <svg class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="4" y="4" width="16" height="16" rx="3"/>
+                            <path d="M9 12h6M12 9v6"/>
+                        </svg>
+                        <span class="text-[9px] font-bold uppercase tracking-wider opacity-70 hidden sm:block">Hold</span>
+                    </button>
+                </div>
+
+                <!-- Справа: Мягкий сброс (↓) и Мгновенный сброс (Hard Drop) -->
+                <div class="flex items-center justify-end gap-2 sm:gap-3">
+                    <button id="ctrl-down" class="ctrl-btn w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-14" aria-label="Мягкий сброс">
+                        <svg class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M6 9l6 6 6-6"/>
+                        </svg>
+                        <span class="text-[9px] font-bold uppercase tracking-wider opacity-70 hidden sm:block">Вниз</span>
+                    </button>
+                    <button id="ctrl-drop" class="ctrl-btn ctrl-btn-accent w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-14" aria-label="Мгновенный сброс">
+                        <svg class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 4v12"/>
+                            <path d="M7 11l5 5 5-5"/>
+                            <path d="M5 20h14"/>
+                        </svg>
+                        <span class="text-[9px] font-bold uppercase tracking-wider opacity-80 hidden sm:block">Сброс</span>
+                    </button>
+                </div>
+
+            </div>
+        </nav>
+    </div>
+
+    <script>
+        /* =========================================================================
+           1. АНИМИРОВАННЫЙ ФОН (Мягкие дрейфующие геометрические объекты)
+           ========================================================================= */
+        const bgCanvas = document.getElementById('bg-canvas');
+        const bgCtx = bgCanvas.getContext('2d');
+        let bgObjects = [];
+
+        const BG_SHAPES = ['circle', 'ring', 'roundedRect', 'tetrominoT', 'tetrominoL', 'tetrominoZ'];
+        const BG_COLORS = [
+            'rgba(196, 181, 253, ', // мягкий лавандовый
+            'rgba(147, 197, 253, ', // светло-голубой
+            'rgba(167, 243, 208, ', // нежно-мятный
+            'rgba(253, 230, 138, ', // теплый кремово-желтый
+            'rgba(251, 207, 232, ', // пастельно-розовый
+            'rgba(255, 255, 255, '  // полупрозрачный белый
+        ];
+
+        function resizeBgCanvas() {
+            bgCanvas.width = window.innerWidth;
+            bgCanvas.height = window.innerHeight;
+        }
+
+        function createBgObjects() {
+            bgObjects = [];
+            const count = Math.min(24, Math.max(14, Math.floor((window.innerWidth * window.innerHeight) / 52000)));
+            for (let i = 0; i < count; i++) {
+                const size = 28 + Math.random() * 72;
+                bgObjects.push({
+                    x: Math.random() * window.innerWidth,
+                    y: Math.random() * window.innerHeight,
+                    vx: (Math.random() - 0.5) * 0.28,
+                    vy: (Math.random() - 0.5) * 0.28,
+                    size,
+                    rotation: Math.random() * Math.PI * 2,
+                    vRot: (Math.random() - 0.5) * 0.0035,
+                    baseAlpha: 0.14 + Math.random() * 0.2,
+                    alphaPhase: Math.random() * Math.PI * 2,
+                    alphaSpeed: 0.006 + Math.random() * 0.008,
+                    shape: BG_SHAPES[Math.floor(Math.random() * BG_SHAPES.length)],
+                    colorPrefix: BG_COLORS[Math.floor(Math.random() * BG_COLORS.length)]
+                });
+            }
+        }
+
+        function drawRoundedRectPath(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r);
+            ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r);
+            ctx.arcTo(x, y, x + w, y, r);
+            ctx.closePath();
+        }
+
+        function animateBackground() {
+            bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+
+            // Очень мягкий дышащий градиентный фон
+            const w = bgCanvas.width;
+            const h = bgCanvas.height;
+            const grad = bgCtx.createLinearGradient(0, 0, w, h);
+            grad.addColorStop(0, '#f5f0ff');
+            grad.addColorStop(0.45, '#e8f4fd');
+            grad.addColorStop(1, '#fff8eb');
+            bgCtx.fillStyle = grad;
+            bgCtx.fillRect(0, 0, w, h);
+
+            for (const obj of bgObjects) {
+                obj.x += obj.vx;
+                obj.y += obj.vy;
+                obj.rotation += obj.vRot;
+                obj.alphaPhase += obj.alphaSpeed;
+
+                const currentAlpha = obj.baseAlpha + Math.sin(obj.alphaPhase) * 0.06;
+
+                // Мягкое зацикливание по краям экрана
+                const pad = obj.size * 1.5;
+                if (obj.x < -pad) obj.x = w + pad;
+                if (obj.x > w + pad) obj.x = -pad;
+                if (obj.y < -pad) obj.y = h + pad;
+                if (obj.y > h + pad) obj.y = -pad;
+
+                bgCtx.save();
+                bgCtx.translate(obj.x, obj.y);
+                bgCtx.rotate(obj.rotation);
+                bgCtx.fillStyle = `${obj.colorPrefix}${Math.max(0.04, currentAlpha)})`;
+                bgCtx.strokeStyle = `${obj.colorPrefix}${Math.min(0.45, currentAlpha * 1.3)})`;
+                bgCtx.lineWidth = 3;
+
+                const s = obj.size;
+                const b = s * 0.34; // размер ячейки для тетромино
+
+                if (obj.shape === 'circle') {
+                    bgCtx.beginPath();
+                    bgCtx.arc(0, 0, s * 0.45, 0, Math.PI * 2);
+                    bgCtx.fill();
+                } else if (obj.shape === 'ring') {
+                    bgCtx.beginPath();
+                    bgCtx.arc(0, 0, s * 0.45, 0, Math.PI * 2);
+                    bgCtx.lineWidth = s * 0.14;
+                    bgCtx.stroke();
+                } else if (obj.shape === 'roundedRect') {
+                    drawRoundedRectPath(bgCtx, -s * 0.45, -s * 0.45, s * 0.9, s * 0.9, s * 0.24);
+                    bgCtx.fill();
+                } else if (obj.shape === 'tetrominoT') {
+                    const cells = [[-1, 0], [0, 0], [1, 0], [0, -1]];
+                    for (const [cx, cy] of cells) {
+                        drawRoundedRectPath(bgCtx, cx * b - b / 2, cy * b - b / 2, b * 0.92, b * 0.92, b * 0.28);
+                        bgCtx.fill();
+                    }
+                } else if (obj.shape === 'tetrominoL') {
+                    const cells = [[-0.5, -1], [-0.5, 0], [-0.5, 1], [0.5, 1]];
+                    for (const [cx, cy] of cells) {
+                        drawRoundedRectPath(bgCtx, cx * b - b / 2, cy * b - b / 2, b * 0.92, b * 0.92, b * 0.28);
+                        bgCtx.fill();
+                    }
+                } else if (obj.shape === 'tetrominoZ') {
+                    const cells = [[-1, -0.5], [0, -0.5], [0, 0.5], [1, 0.5]];
+                    for (const [cx, cy] of cells) {
+                        drawRoundedRectPath(bgCtx, cx * b - b / 2, cy * b - b / 2, b * 0.92, b * 0.92, b * 0.28);
+                        bgCtx.fill();
+                    }
+                }
+                bgCtx.restore();
+            }
+
+            requestAnimationFrame(animateBackground);
+        }
+
+        window.addEventListener('resize', () => {
+            resizeBgCanvas();
+            resizeGameCanvas();
+            draw();
+        });
+
+        /* =========================================================================
+           2. WEB AUDIO API СИНТЕЗАТОР ПРИЯТНЫХ МЯГКИХ ЗВУКОВ
+           ========================================================================= */
+        const Sound = {
+            ctx: null,
+            enabled: true,
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) this.ctx = new AudioContext();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+
+            toggle() {
+                this.enabled = !this.enabled;
+                if (this.enabled) {
+                    this.init();
+                    this.playTone(520, 'sine', 0.08, 0.06);
+                }
+                return this.enabled;
+            },
+
+            playTone(freq, type = 'sine', duration = 0.08, gainVal = 0.07, endFreq = null) {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (endFreq) {
+                    osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+                }
+
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(gainVal, now + 0.012);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + duration + 0.02);
+            },
+
+            move() {
+                this.playTone(320, 'sine', 0.045, 0.035, 360);
+            },
+            rotate() {
+                this.playTone(440, 'triangle', 0.07, 0.05, 580);
+            },
+            hold() {
+                this.playTone(360, 'sine', 0.09, 0.055, 280);
+            },
+            drop() {
+                this.playTone(180, 'triangle', 0.11, 0.09, 85);
+            },
+            lock() {
+                this.playTone(220, 'sine', 0.05, 0.04, 160);
+            },
+            clear(linesCount) {
+                const baseNotes = [523.25, 659.25, 783.99, 1046.5];
+                const count = Math.min(linesCount, 4);
+                for (let i = 0; i < count; i++) {
+                    setTimeout(() => {
+                        this.playTone(baseNotes[i], 'sine', 0.22, 0.08, baseNotes[i] * 1.04);
+                    }, i * 65);
+                }
+            },
+            levelUp() {
+                [523, 659, 784, 1046].forEach((f, idx) => {
+                    setTimeout(() => this.playTone(f, 'triangle', 0.18, 0.07), idx * 75);
+                });
+            },
+            gameOver() {
+                [380, 320, 260, 195].forEach((f, idx) => {
+                    setTimeout(() => this.playTone(f, 'sine', 0.24, 0.07), idx * 110);
+                });
+            }
+        };
+
+        /* =========================================================================
+           3. КОНСТАНТЫ И ЛОГИКА ТЕТРИСА
+           ========================================================================= */
+        const COLS = 10;
+        const ROWS = 20;
+        const BEST_SCORE_KEY = 'tetris_airy_glass_best_v1';
+
+        // Гармоничная, яркая, но не кислотная палитра для 7 фигур
+        const PIECES = {
+            I: {
+                matrix: [
+                    [0, 0, 0, 0],
+                    [1, 1, 1, 1],
+                    [0, 0, 0, 0],
+                    [0, 0, 0, 0]
+                ],
+                color: '#38bdf8', // sky-400
+                light: '#bae6fd',
+                dark: '#0284c7'
+            },
+            J: {
+                matrix: [
+                    [1, 0, 0],
+                    [1, 1, 1],
+                    [0, 0, 0]
+                ],
+                color: '#6366f1', // indigo-500
+                light: '#c7d2fe',
+                dark: '#4338ca'
+            },
+            L: {
+                matrix: [
+                    [0, 0, 1],
+                    [1, 1, 1],
+                    [0, 0, 0]
+                ],
+                color: '#fb923c', // orange-400
+                light: '#fed7aa',
+                dark: '#ea580c'
+            },
+            O: {
+                matrix: [
+                    [1, 1],
+                    [1, 1]
+                ],
+                color: '#facc15', // yellow-400
+                light: '#fef08a',
+                dark: '#ca8a04'
+            },
+            S: {
+                matrix: [
+                    [0, 1, 1],
+                    [1, 1, 0],
+                    [0, 0, 0]
+                ],
+                color: '#34d399', // emerald-400
+                light: '#a7f3d0',
+                dark: '#059669'
+            },
+            T: {
+                matrix: [
+                    [0, 1, 0],
+                    [1, 1, 1],
+                    [0, 0, 0]
+                ],
+                color: '#a78bfa', // violet-400
+                light: '#ddd6fe',
+                dark: '#7c3aed'
+            },
+            Z: {
+                matrix: [
+                    [1, 1, 0],
+                    [0, 1, 1],
+                    [0, 0, 0]
+                ],
+                color: '#fb7185', // rose-400
+                light: '#fecdd3',
+                dark: '#e11d48'
+            }
+        };
+
+        const PIECE_TYPES = Object.keys(PIECES);
+
+        // DOM элементы
+        const gameCanvas = document.getElementById('game-canvas');
+        const ctx = gameCanvas.getContext('2d');
+        const boardContainer = document.getElementById('board-container');
+        const holdCanvas = document.getElementById('hold-canvas');
+        const holdCtx = holdCanvas.getContext('2d');
+        const nextCanvases = [
+            document.getElementById('next-canvas-0'),
+            document.getElementById('next-canvas-1'),
+            document.getElementById('next-canvas-2')
+        ];
+
+        const elScore = document.getElementById('stat-score');
+        const elBest = document.getElementById('stat-best');
+        const elLevel = document.getElementById('stat-level');
+        const elLines = document.getElementById('stat-lines');
+
+        const overlay = document.getElementById('game-overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        const overlaySubtitle = document.getElementById('overlay-subtitle');
+        const overlayBtn = document.getElementById('btn-overlay-action');
+        const overlayIcons = {
+            play: document.getElementById('overlay-icon-play'),
+            pause: document.getElementById('overlay-icon-pause'),
+            over: document.getElementById('overlay-icon-over')
+        };
+
+        // Состояние игры
+        let board = createEmptyBoard();
+        let bag = [];
+        let queue = [];
+        let current = null;
+        let heldType = null;
+        let canHold = true;
+
+        let score = 0;
+        let bestScore = parseInt(localStorage.getItem(BEST_SCORE_KEY) || '0', 10) || 0;
+        let level = 1;
+        let lines = 0;
+
+        let gameState = 'idle'; // 'idle' | 'playing' | 'paused' | 'gameover'
+        let lastTime = 0;
+        let dropCounter = 0;
+        let clearingRows = []; // массив индексов строк с анимацией очистки
+        let clearTimer = 0;
+        const CLEAR_DURATION = 220;
+        let particles = [];
+        let cellSize = 30;
+
+        elBest.textContent = bestScore.toLocaleString('ru-RU');
+
+        function createEmptyBoard() {
+            return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+        }
+
+        function resizeGameCanvas() {
+            const rect = boardContainer.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const innerW = Math.max(180, rect.width - 12);
+            const innerH = innerW * 2;
+
+            gameCanvas.width = Math.floor(innerW * dpr);
+            gameCanvas.height = Math.floor(innerH * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            cellSize = innerW / COLS;
+        }
+
+        // Генератор мешка из 7 фигур (7-bag) для честного баланса
+        function refillBag() {
+            const newBag = [...PIECE_TYPES];
+            for (let i = newBag.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [newBag[i], newBag[j]] = [newBag[j], newBag[i]];
+            }
+            bag.push(...newBag);
+        }
+
+        function ensureQueue() {
+            while (queue.length < 4) {
+                if (bag.length === 0) refillBag();
+                queue.push(bag.pop());
+            }
+        }
+
+        function cloneMatrix(matrix) {
+            return matrix.map(row => [...row]);
+        }
+
+        function createPiece(type) {
+            const def = PIECES[type];
+            const matrix = cloneMatrix(def.matrix);
+            return {
+                type,
+                matrix,
+                x: Math.floor((COLS - matrix[0].length) / 2),
+                y: type === 'I' ? -1 : 0
+            };
+        }
+
+        function getDropInterval() {
+            return Math.max(110, 820 - (level - 1) * 65);
+        }
+
+        function collides(piece, dx = 0, dy = 0, testMatrix = piece.matrix) {
+            for (let r = 0; r < testMatrix.length; r++) {
+                for (let c = 0; c < testMatrix[r].length; c++) {
+                    if (!testMatrix[r][c]) continue;
+                    const nx = piece.x + c + dx;
+                    const ny = piece.y + r + dy;
+                    if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
+                    if (ny >= 0 && board[ny][nx]) return true;
+                }
+            }
+            return false;
+        }
+
+        function rotateMatrix(matrix) {
+            const N = matrix.length;
+            const res = Array.from({ length: N }, () => Array(N).fill(0));
+            for (let r = 0; r < N; r++) {
+                for (let c = 0; c < N; c++) {
+                    res[c][N - 1 - r] = matrix[r][c];
+                }
+            }
+            return res;
+        }
+
+        function spawnNextPiece() {
+            ensureQueue();
+            const type = queue.shift();
+            ensureQueue();
+            current = createPiece(type);
+            canHold = true;
+            renderPreviews();
+
+            if (collides(current, 0, 0)) {
+                triggerGameOver();
+            }
+        }
+
+        function getGhostY() {
+            if (!current) return 0;
+            let dy = 0;
+            while (!collides(current, 0, dy + 1)) {
+                dy++;
+            }
+            return current.y + dy;
+        }
+
+        function spawnParticles(cx, cy, color, count = 8) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: cx,
+                    y: cy,
+                    vx: (Math.random() - 0.5) * 4.5,
+                    vy: -1.5 - Math.random() * 3.5,
+                    radius: 2.5 + Math.random() * 3.5,
+                    color,
+                    alpha: 1,
+                    decay: 0.025 + Math.random() * 0.02
+                });
+            }
+        }
+
+        function showFloatingScore(text, rowIdx) {
+            const el = document.createElement('div');
+            el.className = 'score-float';
+            el.textContent = text;
+            el.style.left = '50%';
+            el.style.transform = 'translateX(-50%)';
+            el.style.top = `${Math.max(15, Math.min(82, (rowIdx / ROWS) * 100))}%`;
+            boardContainer.appendChild(el);
+            setTimeout(() => el.remove(), 980);
+        }
+
+        function bumpStat(el) {
+            el.classList.remove('stat-bump');
+            void el.offsetWidth;
+            el.classList.add('stat-bump');
+        }
+
+        function updateStatsUI() {
+            elScore.textContent = score.toLocaleString('ru-RU');
+            elLevel.textContent = level;
+            elLines.textContent = lines;
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+                elBest.textContent = bestScore.toLocaleString('ru-RU');
+                bumpStat(elBest);
+            }
+        }
+
+        function lockPiece() {
+            if (!current) return;
+            for (let r = 0; r < current.matrix.length; r++) {
+                for (let c = 0; c < current.matrix[r].length; c++) {
+                    if (!current.matrix[r][c]) continue;
+                    const by = current.y + r;
+                    const bx = current.x + c;
+                    if (by < 0) {
+                        triggerGameOver();
+                        return;
+                    }
+                    board[by][bx] = current.type;
+                }
+            }
+
+            // Поиск заполненных линий
+            const fullRows = [];
+            for (let r = 0; r < ROWS; r++) {
+                if (board[r].every(cell => cell !== null)) {
+                    fullRows.push(r);
+                }
+            }
+
+            if (fullRows.length > 0) {
+                clearingRows = fullRows;
+                clearTimer = CLEAR_DURATION;
+                Sound.clear(fullRows.length);
+                // Частицы на очищаемых линиях
+                for (const r of fullRows) {
+                    for (let c = 0; c < COLS; c += 2) {
+                        const colDef = PIECES[board[r][c]];
+                        spawnParticles((c + 0.5) * cellSize, (r + 0.5) * cellSize, colDef.color, 3);
+                    }
+                }
+            } else {
+                Sound.lock();
+                spawnNextPiece();
+            }
+        }
+
+        function finishClearRows() {
+            const count = clearingRows.length;
+            const avgRow = clearingRows.reduce((a, b) => a + b, 0) / count;
+
+            // Удаляем строки сверху вниз
+            const newBoard = board.filter((_, idx) => !clearingRows.includes(idx));
+            while (newBoard.length < ROWS) {
+                newBoard.unshift(Array(COLS).fill(null));
+            }
+            board = newBoard;
+            clearingRows = [];
+
+            const gained = count * COLS;
+            score += gained;
+            lines += count;
+
+            const newLevel = Math.floor(lines / 10) + 1;
+            if (newLevel > level) {
+                level = newLevel;
+                Sound.levelUp();
+                bumpStat(elLevel);
+            }
+
+            const labels = { 1: 'Линия!', 2: 'Двойная!', 3: 'Тройная!', 4: 'ТЕТРИС!' };
+            showFloatingScore(`${labels[count] || ''} +${gained}`, avgRow);
+            bumpStat(elScore);
+            bumpStat(elLines);
+            updateStatsUI();
+            spawnNextPiece();
+        }
+
+        /* =========================================================================
+           4. ДЕЙСТВИЯ ИГРОКА
+           ========================================================================= */
+        function moveHorizontal(dir) {
+            if (gameState !== 'playing' || !current || clearingRows.length > 0) return;
+            if (!collides(current, dir, 0)) {
+                current.x += dir;
+                Sound.move();
+                draw();
+            }
+        }
+
+        function softDrop() {
+            if (gameState !== 'playing' || !current || clearingRows.length > 0) return;
+            if (!collides(current, 0, 1)) {
+                current.y += 1;
+                dropCounter = 0;
+                draw();
+            } else {
+                lockPiece();
+            }
+        }
+
+        function hardDrop() {
+            if (gameState !== 'playing' || !current || clearingRows.length > 0) return;
+            while (!collides(current, 0, 1)) {
+                current.y += 1;
+            }
+
+            // Частицы при Hard Drop
+            const def = PIECES[current.type];
+            for (let r = 0; r < current.matrix.length; r++) {
+                for (let c = 0; c < current.matrix[r].length; c++) {
+                    if (current.matrix[r][c]) {
+                        spawnParticles(
+                            (current.x + c + 0.5) * cellSize,
+                            (current.y + r + 0.8) * cellSize,
+                            def.color,
+                            3
+                        );
+                    }
+                }
+            }
+
+            Sound.drop();
+            lockPiece();
+            dropCounter = 0;
+            draw();
+        }
+
+        function rotatePiece() {
+            if (gameState !== 'playing' || !current || clearingRows.length > 0) return;
+            if (current.type === 'O') return;
+            const rotated = rotateMatrix(current.matrix);
+            const kicks = [0, -1, 1, -2, 2];
+            for (const offset of kicks) {
+                if (!collides(current, offset, 0, rotated)) {
+                    current.matrix = rotated;
+                    current.x += offset;
+                    Sound.rotate();
+                    draw();
+                    return;
+                }
+            }
+        }
+
+        function holdPiece() {
+            if (gameState !== 'playing' || !current || !canHold || clearingRows.length > 0) return;
+            const currentType = current.type;
+            if (heldType === null) {
+                heldType = currentType;
+                spawnNextPiece();
+            } else {
+                const temp = heldType;
+                heldType = currentType;
+                current = createPiece(temp);
+            }
+            canHold = false;
+            Sound.hold();
+            renderPreviews();
+            draw();
+        }
+
+        /* =========================================================================
+           5. УПРАВЛЕНИЕ СОСТОЯНИЕМ ИГРЫ И ОВЕРЛЕЕМ
+           ========================================================================= */
+        function setOverlay(mode) {
+            overlayIcons.play.classList.add('hidden');
+            overlayIcons.pause.classList.add('hidden');
+            overlayIcons.over.classList.add('hidden');
+
+            if (mode === 'hidden') {
+                overlay.classList.add('hidden-overlay');
+                return;
+            }
+
+            overlay.classList.remove('hidden-overlay');
+            if (mode === 'idle') {
+                overlayIcons.play.classList.remove('hidden');
+                overlayTitle.textContent = 'Готовы?';
+                overlaySubtitle.textContent = 'Собирайте линии, набирайте очки и наслаждайтесь процессом';
+                overlayBtn.textContent = 'Начать игру';
+            } else if (mode === 'paused') {
+                overlayIcons.pause.classList.remove('hidden');
+                overlayTitle.textContent = 'Пауза';
+                overlaySubtitle.textContent = 'Сделайте вдох и возвращайтесь в любое время';
+                overlayBtn.textContent = 'Продолжить';
+            } else if (mode === 'gameover') {
+                overlayIcons.over.classList.remove('hidden');
+                overlayTitle.textContent = 'Игра окончена';
+                overlaySubtitle.textContent = `Ваш результат: ${score.toLocaleString('ru-RU')} очков`;
+                overlayBtn.textContent = 'Сыграть снова';
+            }
+        }
+
+        function updatePauseButtonUI() {
+            const iconPause = document.getElementById('icon-pause');
+            const iconPlay = document.getElementById('icon-play');
+            const label = document.getElementById('pause-label');
+            if (gameState === 'paused') {
+                iconPause.classList.add('hidden');
+                iconPlay.classList.remove('hidden');
+                label.textContent = 'Дальше';
+            } else {
+                iconPause.classList.remove('hidden');
+                iconPlay.classList.add('hidden');
+                label.textContent = 'Пауза';
+            }
+        }
+
+        function startNewGame() {
+            Sound.init();
+            board = createEmptyBoard();
+            bag = [];
+            queue = [];
+            heldType = null;
+            canHold = true;
+            score = 0;
+            level = 1;
+            lines = 0;
+            clearingRows = [];
+            particles = [];
+            dropCounter = 0;
+
+            ensureQueue();
+            spawnNextPiece();
+            updateStatsUI();
+            gameState = 'playing';
+            setOverlay('hidden');
+            updatePauseButtonUI();
+            renderPreviews();
+            draw();
+        }
+
+        function togglePause() {
+            if (gameState === 'playing') {
+                gameState = 'paused';
+                setOverlay('paused');
+                updatePauseButtonUI();
+            } else if (gameState === 'paused') {
+                gameState = 'playing';
+                lastTime = performance.now();
+                setOverlay('hidden');
+                updatePauseButtonUI();
+            }
+        }
+
+        function triggerGameOver() {
+            gameState = 'gameover';
+            Sound.gameOver();
+            setOverlay('gameover');
+            updatePauseButtonUI();
+        }
+
+        /* =========================================================================
+           6. ОТРИСОВКА ИГРОВОГО ПОЛЯ, БЛОКОВ И ПРЕДПРОСМОТРОВ
+           ========================================================================= */
+        function drawGlossyBlock(targetCtx, x, y, size, type, alpha = 1) {
+            const def = PIECES[type];
+            const pad = Math.max(1, size * 0.06);
+            const w = size - pad * 2;
+            const r = Math.max(3, size * 0.22);
+
+            targetCtx.save();
+            targetCtx.globalAlpha = alpha;
+
+            // Основной мягкий градиент блока
+            const grad = targetCtx.createLinearGradient(x + pad, y + pad, x + size - pad, y + size - pad);
+            grad.addColorStop(0, def.light);
+            grad.addColorStop(0.28, def.color);
+            grad.addColorStop(1, def.dark);
+
+            drawRoundedRectPath(targetCtx, x + pad, y + pad, w, w, r);
+            targetCtx.fillStyle = grad;
+            targetCtx.fill();
+
+            // Мягкая верхняя глянцевая полоса
+            targetCtx.save();
+            drawRoundedRectPath(targetCtx, x + pad + 2, y + pad + 2, w - 4, w * 0.36, r * 0.6);
+            targetCtx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+            targetCtx.fill();
+            targetCtx.restore();
+
+            // Тонкий светлый контур
+            drawRoundedRectPath(targetCtx, x + pad, y + pad, w, w, r);
+            targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+            targetCtx.lineWidth = 1;
+            targetCtx.stroke();
+
+            targetCtx.restore();
+        }
+
+        function drawGhostBlock(targetCtx, x, y, size, type) {
+            const def = PIECES[type];
+            const pad = Math.max(1.5, size * 0.08);
+            const w = size - pad * 2;
+            const r = Math.max(3, size * 0.22);
+
+            targetCtx.save();
+            drawRoundedRectPath(targetCtx, x + pad, y + pad, w, w, r);
+            targetCtx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+            targetCtx.fill();
+            targetCtx.strokeStyle = def.color;
+            targetCtx.globalAlpha = 0.55;
+            targetCtx.lineWidth = 1.6;
+            targetCtx.setLineDash([4, 3]);
+            targetCtx.stroke();
+            targetCtx.restore();
+        }
+
+        function drawMiniPiece(canvas, type, alpha = 1) {
+            const cCtx = canvas.getContext('2d');
+            cCtx.clearRect(0, 0, canvas.width, canvas.height);
+            if (!type) return;
+
+            const def = PIECES[type];
+            const matrix = def.matrix;
+
+            // Находим границы непустых клеток для идеального центрирования
+            let minR = matrix.length, maxR = 0, minC = matrix[0].length, maxC = 0;
+            for (let r = 0; r < matrix.length; r++) {
+                for (let c = 0; c < matrix[r].length; c++) {
+                    if (matrix[r][c]) {
+                        minR = Math.min(minR, r);
+                        maxR = Math.max(maxR, r);
+                        minC = Math.min(minC, c);
+                        maxC = Math.max(maxC, c);
+                    }
+                }
+            }
+
+            const pRows = maxR - minR + 1;
+            const pCols = maxC - minC + 1;
+            const size = Math.min((canvas.width - 14) / pCols, (canvas.height - 14) / pRows, 24);
+            const offsetX = (canvas.width - pCols * size) / 2;
+            const offsetY = (canvas.height - pRows * size) / 2;
+
+            for (let r = minR; r <= maxR; r++) {
+                for (let c = minC; c <= maxC; c++) {
+                    if (matrix[r][c]) {
+                        drawGlossyBlock(
+                            cCtx,
+                            offsetX + (c - minC) * size,
+                            offsetY + (r - minR) * size,
+                            size,
+                            type,
+                            alpha
+                        );
+                    }
+                }
+            }
+        }
+
+        function renderPreviews() {
+            drawMiniPiece(holdCanvas, heldType, canHold ? 1 : 0.45);
+            for (let i = 0; i < 3; i++) {
+                drawMiniPiece(nextCanvases[i], queue[i] || null, 1);
+            }
+        }
+
+        function draw() {
+            const width = COLS * cellSize;
+            const height = ROWS * cellSize;
+
+            ctx.clearRect(0, 0, width, height);
+
+            // Мягкая сетка игрового поля
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+            ctx.lineWidth = 1;
+            for (let c = 1; c < COLS; c++) {
+                ctx.beginPath();
+                ctx.moveTo(c * cellSize, 0);
+                ctx.lineTo(c * cellSize, height);
+                ctx.stroke();
+            }
+            for (let r = 1; r < ROWS; r++) {
+                ctx.beginPath();
+                ctx.moveTo(0, r * cellSize);
+                ctx.lineTo(width, r * cellSize);
+                ctx.stroke();
+            }
+
+            // Отрисовка зафиксированных блоков
+            for (let r = 0; r < ROWS; r++) {
+                const isClearing = clearingRows.includes(r);
+                for (let c = 0; c < COLS; c++) {
+                    const cell = board[r][c];
+                    if (!cell) continue;
+                    if (isClearing) {
+                        const progress = 1 - clearTimer / CLEAR_DURATION;
+                        ctx.save();
+                        ctx.fillStyle = `rgba(255, 255, 255, ${0.85 * (1 - progress * 0.5)})`;
+                        drawRoundedRectPath(ctx, c * cellSize + 1, r * cellSize + 1, cellSize - 2, cellSize - 2, cellSize * 0.2);
+                        ctx.fill();
+                        ctx.restore();
+                    } else {
+                        drawGlossyBlock(ctx, c * cellSize, r * cellSize, cellSize, cell);
+                    }
+                }
+            }
+
+            // Отрисовка тени-призрака (Ghost piece) и текущей фигуры
+            if (current && clearingRows.length === 0) {
+                const ghostY = getGhostY();
+                if (ghostY !== current.y) {
+                    for (let r = 0; r < current.matrix.length; r++) {
+                        for (let c = 0; c < current.matrix[r].length; c++) {
+                            if (current.matrix[r][c] && ghostY + r >= 0) {
+                                drawGhostBlock(ctx, (current.x + c) * cellSize, (ghostY + r) * cellSize, cellSize, current.type);
+                            }
+                        }
+                    }
+                }
+
+                for (let r = 0; r < current.matrix.length; r++) {
+                    for (let c = 0; c < current.matrix[r].length; c++) {
+                        if (current.matrix[r][c] && current.y + r >= 0) {
+                            drawGlossyBlock(ctx, (current.x + c) * cellSize, (current.y + r) * cellSize, cellSize, current.type);
+                        }
+                    }
+                }
+            }
+
+            // Отрисовка частиц
+            for (const p of particles) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.alpha);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function updateGameLoop(time = 0) {
+            const delta = lastTime ? Math.min(time - lastTime, 100) : 16;
+            lastTime = time;
+
+            // Обновление частиц всегда плавное
+            if (particles.length > 0) {
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.14;
+                    p.alpha -= p.decay;
+                    if (p.alpha <= 0) particles.splice(i, 1);
+                }
+            }
+
+            if (gameState === 'playing') {
+                if (clearingRows.length > 0) {
+                    clearTimer -= delta;
+                    if (clearTimer <= 0) {
+                        finishClearRows();
+                    }
+                } else {
+                    dropCounter += delta;
+                    if (dropCounter >= getDropInterval()) {
+                        dropCounter = 0;
+                        if (current && !collides(current, 0, 1)) {
+                            current.y += 1;
+                        } else {
+                            lockPiece();
+                        }
+                    }
+                }
+            }
+
+            draw();
+            requestAnimationFrame(updateGameLoop);
+        }
+
+        /* =========================================================================
+           7. ОБРАБОТЧИКИ КЛАВИАТУРЫ И КНОПОК (С ПОДДЕРЖКОЙ УДЕРЖАНИЯ)
+           ========================================================================= */
+        document.addEventListener('keydown', (e) => {
+            const code = e.code;
+            if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Space'].includes(code)) {
+                e.preventDefault();
+            }
+
+            if (code === 'KeyP') {
+                togglePause();
+                return;
+            }
+            if (code === 'KeyR') {
+                startNewGame();
+                return;
+            }
+
+            if (gameState === 'idle' && (code === 'Enter' || code === 'Space')) {
+                startNewGame();
+                return;
+            }
+            if (gameState !== 'playing') return;
+
+            switch (code) {
+                case 'ArrowLeft':
+                case 'KeyA':
+                    moveHorizontal(-1);
+                    break;
+                case 'ArrowRight':
+                case 'KeyD':
+                    moveHorizontal(1);
+                    break;
+                case 'ArrowDown':
+                case 'KeyS':
+                    softDrop();
+                    break;
+                case 'ArrowUp':
+                case 'KeyW':
+                    rotatePiece();
+                    break;
+                case 'Space':
+                    hardDrop();
+                    break;
+                case 'KeyC':
+                case 'ShiftLeft':
+                case 'ShiftRight':
+                    holdPiece();
+                    break;
+            }
+        });
+
+        // Утилита для кнопок с поддержкой автоповтора при удержании (touch/mouse)
+        function bindHoldButton(btnId, action, repeat = false, delay = 170, interval = 65) {
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+            let timer = null;
+            let repeater = null;
+
+            const start = (e) => {
+                e.preventDefault();
+                Sound.init();
+                btn.classList.add('is-pressed');
+                action();
+                if (repeat) {
+                    timer = setTimeout(() => {
+                        repeater = setInterval(action, interval);
+                    }, delay);
+                }
+            };
+
+            const stop = () => {
+                btn.classList.remove('is-pressed');
+                if (timer) clearTimeout(timer);
+                if (repeater) clearInterval(repeater);
+                timer = null;
+                repeater = null;
+            };
+
+            btn.addEventListener('pointerdown', start);
+            btn.addEventListener('pointerup', stop);
+            btn.addEventListener('pointerleave', stop);
+            btn.addEventListener('pointercancel', stop);
+        }
+
+        bindHoldButton('ctrl-left', () => moveHorizontal(-1), true, 160, 65);
+        bindHoldButton('ctrl-right', () => moveHorizontal(1), true, 160, 65);
+        bindHoldButton('ctrl-down', () => softDrop(), true, 130, 50);
+        bindHoldButton('ctrl-rotate', () => rotatePiece(), false);
+        bindHoldButton('ctrl-hold', () => holdPiece(), false);
+        bindHoldButton('ctrl-drop', () => hardDrop(), false);
+
+        // Кнопки верхней панели и оверлея
+        document.getElementById('btn-overlay-action').addEventListener('click', () => {
+            if (gameState === 'paused') {
+                togglePause();
+            } else {
+                startNewGame();
+            }
+        });
+
+        document.getElementById('btn-pause').addEventListener('click', () => {
+            if (gameState === 'idle') return;
+            togglePause();
+        });
+
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            startNewGame();
+        });
+
+        document.getElementById('btn-sound').addEventListener('click', () => {
+            const on = Sound.toggle();
+            document.getElementById('icon-sound-on').classList.toggle('hidden', !on);
+            document.getElementById('icon-sound-off').classList.toggle('hidden', on);
+            document.getElementById('sound-label').textContent = on ? 'Звук' : 'Без звука';
+        });
+
+        /* =========================================================================
+           8. ИНИЦИАЛИЗАЦИЯ ПРИ ЗАГРУЗКЕ СТРАНИЦЫ
+           ========================================================================= */
+        window.onload = function () {
+            resizeBgCanvas();
+            createBgObjects();
+            animateBackground();
+
+            resizeGameCanvas();
+            renderPreviews();
+            setOverlay('idle');
+            requestAnimationFrame(updateGameLoop);
+        };
+    </script>
+</body>
+</html>
